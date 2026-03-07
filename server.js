@@ -1,7 +1,9 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
+const OpenAI = require("openai");
 require("dotenv").config();
+
 
 const app = express();
 app.use(cors());
@@ -53,5 +55,102 @@ app.delete("/plants/:id", async (req, res) => {
     res.status(400).json({ message: "Invalid plant ID" });
   }
 });
+
+
+
+
+const openai = new OpenAI({
+  apiKey: process.env.OPENAI_API_KEY
+});
+
+
+
+app.post("/ai-search", async (req, res) => {
+  try {
+
+    const { problem, plants } = req.body;
+
+    const prompt = `
+User health problem: ${problem}
+
+Plants database:
+${JSON.stringify(plants)}
+
+Return only the matching plants from the database.
+Return the FULL objects exactly as they appear.
+
+Example:
+[
+ {
+  "_id": "...",
+  "name": "Tulsi",
+  "image": "...",
+  "benefits": ["cold","cough"],
+  "description": "..."
+ }
+]
+`;
+
+    const response = await openai.chat.completions.create({
+      model: "gpt-4.1-mini",
+      messages: [{ role: "user", content: prompt }]
+    });
+
+    const text = response.choices[0].message.content;
+
+    let result;
+
+    try {
+      result = JSON.parse(text);
+    } catch {
+      result = [];
+    }
+
+    res.json(result);
+
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "AI search failed" });
+  }
+});
+
+
+
+
+
+
+app.post("/plant-ai-summary", async (req, res) => {
+  try {
+
+    const { plant } = req.body;
+
+    const prompt = `
+Plant name: ${plant.name}
+
+Benefits: ${plant.benefits}
+
+Description: ${plant.description}
+
+Explain:
+1. Short summary
+2. How to use
+3. Precautions
+
+Simple bullet points
+`;
+
+    const response = await openai.chat.completions.create({
+      model: "gpt-4.1-mini",
+      messages: [{ role: "user", content: prompt }]
+    });
+
+    res.json(response.choices[0].message.content);
+
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "AI summary failed" });
+  }
+});
+
 
 app.listen(5000, () => console.log("Server running on 5000"));
